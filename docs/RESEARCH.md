@@ -33,10 +33,18 @@ random search เลือกจาก IS ของ BTC+ETH (score = min avg R �
 - รอบ 2: 500 config + ขนาด leg ขั้นต่ำ/สูงสุด
 - **ไม่มี config ไหนผ่าน holdout ครบ 3 ตัว** — top ของ IS ส่วนใหญ่ติดลบใน holdout โดยเฉพาะ SOL = overfit
 
+## 4.1 Filter จาก feature ตอนเข้า (`scripts/test_filters.py`, `scripts/test_h4.py`)
+- "ราคายืดห่าง EMA800 / สวนเทรนด์ 4h" (ลักษณะของไม้ในชีท) → **แย่ลง** ทั้ง BTC/ETH/SOL
+- "ตามเทรนด์ 4h" ดูดีมากในรอบแรก แต่เป็นเพราะ **บั๊ก look-ahead** ใน feature 4h (resample label ซ้าย)
+  แก้แล้ว (`features.py`, มี brute-force check) ผลหายไปใน BTC/ETH เหลือแค่ SOL ไม่สม่ำเสมอ → ไม่ใช้
+- บทเรียน: feature จาก timeframe ใหญ่ต้องใช้เฉพาะแท่งที่ปิดแล้ว ไม่งั้นผล backtest ดีเกินจริง
+
 ## 5. ข้อสรุปและขั้นต่อไป
 1. ห้ามใช้กฎแบบอัตโนมัติกับเงินจริง — ไม่มี edge หลังค่าธรรมเนียม
 2. ถ้าจะพิสูจน์ว่าการเลือก setup ของคนมี edge จริง ต้องตัด hindsight ออก:
-   ให้คนติดป้าย take/skip บน setup ที่ bot เจอ **โดยไม่เห็นอนาคต** (`scripts/make_label_page.py`) แล้วค่อยวัดผล
+   ให้คนติดป้าย take/skip บน setup ที่ bot เจอ **โดยไม่เห็นอนาคต** แล้วค่อยวัดผล:
+   `python scripts/make_label_page.py` → เปิด `results/label_BTC-USDT-SWAP.html` (กด T/S) → Export CSV →
+   `python scripts/score_labels.py labels.csv results/label_BTC-USDT-SWAP_key.csv`
 3. ถ้าป้ายแบบ blind ยังให้ R บวก → ใช้ระบบแบบ semi-auto: bot แจ้ง setup → คนกดยืนยัน → ส่งออเดอร์ OKX
    และใช้ป้ายเหล่านั้นหา filter ที่ทำเป็นกฎได้
 

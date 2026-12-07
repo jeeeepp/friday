@@ -29,10 +29,14 @@ def bar_features(df: pd.DataFrame) -> pd.DataFrame:
     f["vol_ratio"] = df.volume / df.volume.rolling(96).mean() if "volume" in df else np.nan
     f["atr_rank"] = f.atr_pct.rolling(2000, min_periods=200).rank(pct=True)
     # เทรนด์ 4h: close เทียบ EMA50 ของ 4h
-    h4 = c.resample("4h").last().dropna()
+    f = f.shift(1)
+    # label="right" → ค่าของแท่ง 4h ใช้ได้ตั้งแต่เวลาที่แท่งนั้นปิด (กัน look-ahead)
+    # แท่ง 15m ที่ index t ปิดตอน t+15m จึงใช้แท่ง 4h ที่ปิดภายใน t ได้ (ตรงกับ shift(1) ของค่าอื่น)
+    h4 = c.resample("4h", label="right", closed="left").last().dropna()
     e4 = h4.ewm(span=50, adjust=False).mean()
-    f["h4_trend"] = (h4 / e4 - 1).reindex(df.index, method="ffill")
-    return f.shift(1)
+    step = df.index[1] - df.index[0]
+    f["h4_trend"] = (h4 / e4 - 1).reindex(df.index + step, method="ffill").shift(1).values
+    return f
 
 
 def trade_features(trades: pd.DataFrame, df: pd.DataFrame) -> pd.DataFrame:
