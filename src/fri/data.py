@@ -60,3 +60,22 @@ def fetch_ohlcv(symbol: str, timeframe: str, since: str, refresh: bool = True) -
     df = df[df.index + pd.Timedelta(milliseconds=tf_ms) <= pd.Timestamp.now(tz="UTC")]
     df.to_csv(path)
     return df
+
+
+LOCAL_DIR = Path("/mnt/c/Users/ziwak/Documents/srisiam/data/clean/okx/candles")
+_TF_NAME = {"1m": "1m", "5m": "5m", "15m": "15m", "1h": "1H", "4h": "4H", "1d": "1D"}
+_mem: dict = {}
+
+
+def load_local(inst: str, timeframe: str, data_dir: str | Path | None = None) -> pd.DataFrame:
+    """อ่าน candle ที่ดาวน์โหลดไว้แล้วในโฟลเดอร์ srisiam (เช่น inst='BTC-USDT-SWAP', timeframe='1h')"""
+    key = (inst, timeframe, str(data_dir))
+    if key in _mem:
+        return _mem[key]
+    f = Path(data_dir or LOCAL_DIR) / f"{inst}_{_TF_NAME[timeframe]}.csv"
+    df = pd.read_csv(f, usecols=["ts", "open", "high", "low", "close", "vol", "confirm"])
+    df = df[df.confirm == 1].drop(columns="confirm").rename(columns={"vol": "volume"})
+    df["ts"] = pd.to_datetime(df["ts"], unit="ms", utc=True)
+    df = df.drop_duplicates("ts").set_index("ts").sort_index()
+    _mem[key] = df
+    return df

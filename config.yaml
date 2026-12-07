@@ -1,19 +1,28 @@
 symbol: BTC/USDT:USDT        # OKX BTC-USDT-SWAP
-timeframe: 1h
+timeframe: 15m              # ชีท backtest มือตรงกับ 15m มากที่สุด
 
+# ค่าเริ่มต้น = กฎที่ถอดจากชีท backtest มือ (ดู docs/RESEARCH.md)
+# หมายเหตุ: ทดสอบแล้วกฎนี้ "แบบอัตโนมัติ" ยังไม่มี edge — ใช้บน demo เพื่อทดสอบระบบเท่านั้น
 strategy:
   rsi_len: 14
   pivot_n: 3                 # fractal swing: ซ้าย/ขวา N แท่ง
   div_min_bars: 5            # ระยะห่าง L1-L2 ขั้นต่ำ
   div_max_bars: 60           # ระยะห่าง L1-L2 สูงสุด
+  div_min_rsi_diff: 0        # RSI ที่ L2 ต้องสูงกว่า L1 อย่างน้อยเท่านี้
+  rsi_zone: 100              # RSI ที่ L2 ต้องต่ำกว่านี้ (long) เช่น 30/40; 100 = ไม่กรอง
   choch_window: 30           # ต้องเกิด CHoCH ภายใน N แท่งหลัง divergence ยืนยัน
   retest_window: 48          # ต้อง retest ภายใน N แท่งหลัง CHoCH
-  entry_level: 0.618
-  sl_level: 0.786            # 0.786 หรือ 1.0
+  entry_level: 0.618         # ชีทแท็บ 2 = 0.618, แท็บ 3 = 0.786
+  sl_level: 1.1              # ชีทวาง SL เลย A ไปเล็กน้อย ≈ fib 1.1
+  tp_base: b                 # วัด TP จาก B ("entry" = วัดจากจุดเข้า)
   tp1_ext: 1.0
-  tp2_ext: 1.618
-  tp1_close_frac: 0.5        # ปิดที่ TP1 เท่านี้ แล้วเลื่อน SL เป็น breakeven
-  min_leg_pct: 0.005         # leg A-B ต้องยาวอย่างน้อย 0.5% ของราคา (กัน fee กินกำไร)
+  tp2_ext: 1.0               # TP = B + 1.0·leg (fibo extension 100)
+  tp1_close_frac: 0.0        # 0 = TP เดียวที่ tp2; >0 = ปิดบางส่วนที่ tp1 แล้วเลื่อน SL เป็นทุน
+  min_leg_pct: 0.0           # ขนาด leg A-B ขั้นต่ำ (สัดส่วนของราคา)
+  max_leg_pct: 1.0
+  min_leg_atr: 0             # leg ต้องยาว ≥ k·ATR(14); 0 = ไม่กรอง
+  trend_ema: 0               # 0 = ไม่กรองเทรนด์; เช่น 200/800
+  trend_mode: with           # with = เข้าตามฝั่ง EMA, against = สวน
 
 risk:
   risk_pct: 0.01             # เสี่ยง 1% ของ equity ต่อไม้

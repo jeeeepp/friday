@@ -55,3 +55,41 @@ def pivot_high_at(highs: list[float], n: int) -> int | None:
     if v > max(highs[i - n:i]) and v >= max(highs[i + 1:t + 1]):
         return i
     return None
+
+
+class WilderATR:
+    def __init__(self, length: int = 14):
+        self.n = length
+        self.prev_close = None
+        self.count = 0
+        self.value = math.nan
+        self._sum = 0.0
+
+    def update(self, h: float, l: float, c: float) -> float:
+        tr = h - l if self.prev_close is None else max(h - l, abs(h - self.prev_close), abs(l - self.prev_close))
+        self.prev_close = c
+        self.count += 1
+        if self.count <= self.n:
+            self._sum += tr
+            if self.count == self.n:
+                self.value = self._sum / self.n
+        else:
+            self.value = (self.value * (self.n - 1) + tr) / self.n
+        return self.value
+
+
+class EMA:
+    def __init__(self, length: int):
+        self.n = length
+        self.alpha = 2 / (length + 1)
+        self.value = None
+        self.count = 0
+
+    @property
+    def ready(self) -> bool:
+        return self.count >= self.n
+
+    def update(self, x: float) -> float:
+        self.count += 1
+        self.value = x if self.value is None else self.value + self.alpha * (x - self.value)
+        return self.value

@@ -11,7 +11,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, asdict
 
-from .indicators import WilderRSI, pivot_high_at, pivot_low_at
+from .indicators import EMA, WilderATR, WilderRSI, pivot_high_at, pivot_low_at
 
 
 @dataclass(frozen=True)
@@ -53,7 +53,7 @@ class _Engine:
         self.setup_id = None
 
     # ---------- per-bar ----------
-    def step(self, ts, h: float, l: float, c: float, r: float) -> tuple | None:
+    def step(self, ts, h: float, l: float, c: float, r: float, atr: float = math.nan) -> tuple | None:
         self.highs.append(h)
         self.lows.append(l)
         self.closes.append(c)
@@ -90,7 +90,10 @@ class _Engine:
         if self.state != CHOCH:
             return None
         leg = self.b - self.a
-        if leg <= 0 or leg / abs(self.a) < self.cfg["min_leg_pct"]:
+        if leg <= 0 or not (self.cfg["min_leg_pct"] <= leg / abs(self.a) <= self.cfg.get("max_leg_pct", 1.0)):
+            return None
+        k = self.cfg.get("min_leg_atr", 0)
+        if k and not (leg >= k * atr):   # atr เป็น nan ช่วง warm-up → ไม่เข้า
             return None
         return self._levels()
 
@@ -104,7 +107,8 @@ class _Engine:
             if self.state == DIVERGENCE and low2 < self.a:
                 self.reset()
             return
-        if not (low2 < low1 and r2 > r1):
+        if not (low2 < low1 and r2 - r1 > self.cfg.get("div_min_rsi_diff", 0.0)
+                and r2 < self.cfg.get("rsi_zone", 100.0)):
             if self.state == DIVERGENCE and low2 < self.a:
                 self.reset()
             return
@@ -133,8 +137,10 @@ class _Engine:
         leg = b - a
         entry = b - cfg["entry_level"] * leg
         sl = b - cfg["sl_level"] * leg
-        tp1 = entry + cfg["tp1_ext"] * leg
-        tp2 = entry + cfg["tp2_ext"] * leg
+        # tp_base "b": วัด extension จากจุด B (ตามชีท backtest มือ), "entry": วัดจากจุดเข้า
+        base = b if cfg.get("tp_base", "entry") == "b" else entry
+        tp1 = base + cfg["tp1_ext"] * leg
+        tp2 = base + cfg["tp2_ext"] * leg
         return entry, sl, tp1, tp2
 
 
@@ -142,15 +148,31 @@ class Strategy:
     def __init__(self, strat_cfg: dict):
         self.cfg = strat_cfg
         self.rsi = WilderRSI(strat_cfg["rsi_len"])
+        self.atr = WilderATR(14)
+        n = strat_cfg.get("trend_ema", 0)
+        self.ema = EMA(n) if n else None
         self.long = _Engine(strat_cfg, +1)
         self.short = _Engine(strat_cfg, -1)
 
     def on_bar(self, ts, o: float, h: float, l: float, c: float) -> dict[str, OrderSpec | None]:
         r = self.rsi.update(c)
+        atr = self.atr.update(h, l, c)
         out: dict[str, OrderSpec | None] = {}
-        lv = self.long.step(ts, h, l, c, r)
+        lv = self.long.step(ts, h, l, c, r, atr)
+        sv = self.short.step(ts, -l, -h, -c, 100.0 - r if not math.isnan(r) else r, atr)
+        if self.ema is not None:
+            # trend filter: "with" = เข้าตามเทรนด์ EMA ใหญ่ (กลับตัวจากการย่อ), "against" = สวน
+            e = self.ema.update(c)
+            up = c > e
+            if self.cfg.get("trend_mode", "with") == "against":
+                up = not up
+            if not self.ema.ready:
+                lv = sv = None
+            elif up:
+                sv = None
+            else:
+                lv = None
         out["long"] = self._spec(self.long, lv, +1)
-        sv = self.short.step(ts, -l, -h, -c, 100.0 - r if not math.isnan(r) else r)
         out["short"] = self._spec(self.short, sv, -1)
         return out
 

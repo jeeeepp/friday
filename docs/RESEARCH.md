@@ -1,0 +1,51 @@
+# บันทึกการวิจัย — ท่า "4 ทีรวย"
+
+อัปเดต 2026-12-07 · ข้อมูล: OKX BTC/ETH/SOL-USDT-SWAP จากโฟลเดอร์ srisiam (ถึง 2026-10-03)
+
+## 1. ถอดกฎจากชีท backtest มือ (แท็บ 2, 3)
+เทียบ entry/SL/TP ในชีทกับราคาจริง ได้ว่า:
+- **TF ≈ 15m** — bot บน 15m เจอ setup ตรงกับชีท 43/81 ไม้ (ถ้าเลื่อนวันที่ ±7 วันจะตรงโดยบังเอิญแค่ 4–8 ไม้)
+- **Entry** fib 0.618 (แท็บ 2) / 0.786 (แท็บ 3) · **SL ≈ fib 1.1** (เลย A ไปนิด) · **TP เดียว = B + 1.0·leg**
+- ค่าเหล่านี้คือ default ใน `config.yaml` ตอนนี้
+
+## 2. ผลในชีท vs ราคาจริง (`scripts/verify_manual.py`)
+นับ fill เฉพาะหลังราคาทำขา A→B ครบแล้ว (ประมาณจาก entry/SL ในชีท)
+
+| | ชีทบันทึก | ราคาจริง | avg R (ก่อนค่าธรรมเนียม) |
+|---|---|---|---|
+| แท็บ 2 (entry 61.8) | win 55% | win 32% (81 ไม้) | +0.48 |
+| แท็บ 3 (entry 78.6) | win 52% | win 24% (74 ไม้) | +0.64 |
+
+ชีทบันทึก win สูงเกินจริง (มี ~20 ไม้ที่ชีทบอก win แต่ราคาจริงชน SL ก่อน) แต่ยังบวกเพราะ RR สูง
+t-stat ประมาณ 1.8 — ยังไม่ถึงระดับมีนัยสำคัญ และการเลือก setup ย้อนหลังด้วยตามีโอกาส hindsight bias
+
+## 3. กฎแบบอัตโนมัติ (bot เลือกทุก setup)
+BTC 15m กฎตามชีท: IS 2020–24 **-0.27R** (868 ไม้), OOS 2025+ **-0.20R** (328 ไม้) หลังค่าธรรมเนียม
+ในช่วงเวลาเดียวกัน ไม้ที่ตรงกับชีท **+0.51R** (32 ไม้) vs ไม้อื่น **-0.33R** (647 ไม้)
+→ **edge มาจากการเลือก setup ของคน ไม่ใช่จากกฎ 4 ข้อ**
+
+feature ณ ตอนเข้า ที่ไม้ในชีทต่างจากไม้อื่น: ราคาห่าง EMA800/เทรนด์ 4h มากกว่า (กลับตัวหลังวิ่งยืด), volume ต่ำกว่า
+แต่พอแบ่ง bucket แล้วไม่ได้เป็น monotonic ชัดเจน
+
+## 4. Parameter tuning (`scripts/tune.py`)
+random search เลือกจาก IS ของ BTC+ETH (score = min avg R ของสองตัว) แล้วทดสอบ holdout (BTC/ETH 2025+, SOL ทั้งหมด)
+- รอบ 1: 500 config (TF, pivot, entry, SL, TP, RSI zone, divergence strength, ATR leg, trend EMA, windows)
+- รอบ 2: 500 config + ขนาด leg ขั้นต่ำ/สูงสุด
+- **ไม่มี config ไหนผ่าน holdout ครบ 3 ตัว** — top ของ IS ส่วนใหญ่ติดลบใน holdout โดยเฉพาะ SOL = overfit
+
+## 5. ข้อสรุปและขั้นต่อไป
+1. ห้ามใช้กฎแบบอัตโนมัติกับเงินจริง — ไม่มี edge หลังค่าธรรมเนียม
+2. ถ้าจะพิสูจน์ว่าการเลือก setup ของคนมี edge จริง ต้องตัด hindsight ออก:
+   ให้คนติดป้าย take/skip บน setup ที่ bot เจอ **โดยไม่เห็นอนาคต** (`scripts/make_label_page.py`) แล้วค่อยวัดผล
+3. ถ้าป้ายแบบ blind ยังให้ R บวก → ใช้ระบบแบบ semi-auto: bot แจ้ง setup → คนกดยืนยัน → ส่งออเดอร์ OKX
+   และใช้ป้ายเหล่านั้นหา filter ที่ทำเป็นกฎได้
+
+## ทำซ้ำ
+```bash
+# ดาวน์โหลดแท็บ backtest จากชีท
+for g in 485437743 435172807; do curl -sL "https://docs.google.com/spreadsheets/d/15LeoAG2E2lyJgCXIeXFW6VNTGPWdDH-XjMh3Ep5Ebxo/export?format=csv&gid=$g" > data/manual_$g.csv; done
+.venv/bin/python scripts/verify_manual.py data/manual_485437743.csv 0.618
+.venv/bin/python scripts/match_manual.py
+.venv/bin/python scripts/run_backtest.py --inst BTC-USDT-SWAP
+.venv/bin/python scripts/tune.py --n 500 --top 10 [--space results/space_r2.json --tag _r2]
+```

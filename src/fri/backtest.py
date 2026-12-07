@@ -29,6 +29,7 @@ class Position:
     risk_usd: float
     tp1_done: bool = False
     pnl: float = 0.0      # สุทธิค่าธรรมเนียม/funding
+    gross: float = 0.0    # ก่อนค่าใช้จ่าย
     exits: list = field(default_factory=list)
 
     @property
@@ -53,6 +54,7 @@ def run_backtest(df: pd.DataFrame, cfg: dict, initial_equity: float | None = Non
         gross = p.sign * (px - p.entry_px) * qty
         cost = px * qty * fee
         p.pnl += gross - cost
+        p.gross += gross
         p.qty = round(p.qty - qty, 10)
         p.exits.append((ts, reason, px, qty))
         return gross - cost
@@ -94,12 +96,14 @@ def run_backtest(df: pd.DataFrame, cfg: dict, initial_equity: float | None = Non
                 else:
                     raw = min(o, pos.sl) if sg > 0 else max(o, pos.sl)
                 px = raw * (1 - sg * c_cfg["slippage_pct"])
-                reason = "BE" if pos.tp1_done else "SL"
+                reason = "BE" if pos.sl == pos.entry_px else "SL"
                 equity += close_part(pos, pos.qty, px, c_cfg["taker"], reason, ts)
             else:
                 ref_hi = c if fill_bar else (h if sg > 0 else l)
                 hit = lambda tp: (ref_hi >= tp) if sg > 0 else (ref_hi <= tp)
-                if not pos.tp1_done and hit(sp.tp1):
+                if not pos.tp1_done and s_cfg["tp1_close_frac"] <= 0:
+                    pos.tp1_done = True          # TP เดียวที่ tp2 ไม่เลื่อน SL
+                elif not pos.tp1_done and hit(sp.tp1):
                     q = round(pos.init_qty * s_cfg["tp1_close_frac"], 10)
                     equity += close_part(pos, min(q, pos.qty), sp.tp1, c_cfg["maker"], "TP1", ts)
                     pos.tp1_done = True
@@ -111,8 +115,10 @@ def run_backtest(df: pd.DataFrame, cfg: dict, initial_equity: float | None = Non
                     "setup_id": sp.setup_id, "side": sp.side,
                     "entry_time": pos.entry_time, "exit_time": ts,
                     "entry": pos.entry_px, "sl": sp.sl, "tp1": sp.tp1, "tp2": sp.tp2,
+                    "a": sp.a, "b": sp.b,
                     "qty": pos.init_qty, "risk_usd": pos.risk_usd,
                     "pnl": pos.pnl, "R": pos.pnl / pos.risk_usd if pos.risk_usd else 0.0,
+                    "gross_R": pos.gross / pos.risk_usd if pos.risk_usd else 0.0,
                     "exit_reason": pos.exits[-1][1],
                     "equity_after": equity,
                 })

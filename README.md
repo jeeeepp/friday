@@ -36,13 +36,16 @@ state อยู่ใน `state/live_state.json`, ทุก event บันท�
 | `src/fri/broker_okx.py` | ccxt OKX demo: limit entry ที่ผูก SL, TP แบบ reduce-only, SL เป็นทุน |
 | `src/fri/live.py` | loop รอแท่งปิด → strategy → ปรับออเดอร์; sync fill / TP1 / ปิด position |
 
-## ผล backtest เบื้องต้น (BTC-USDT-SWAP 1H, ทุนเริ่ม 10,000, รวมค่าธรรมเนียม)
-| SL | ช่วง | เทรด | Win% | avg R | PF | Return | Max DD |
-|---|---|---|---|---|---|---|---|
-| 78.6% | IS 2020–2024 | 296 | 12.2 | -0.43 | 0.59 | -69.9% | -71.4% |
-| 78.6% | OOS 2025–2026 | 120 | 11.7 | -0.51 | 0.53 | -42.9% | -44.2% |
-| 100% | IS 2020–2024 | 252 | 29.0 | -0.12 | 0.81 | -29.8% | -40.4% |
-| 100% | OOS 2025–2026 | 103 | 22.3 | -0.34 | 0.61 | -29.9% | -33.5% |
+## Tuning
+ข้อมูล candle อ่านจาก `/mnt/c/Users/ziwak/Documents/srisiam/data/clean/okx/candles` (`fri.data.load_local`)
+```bash
+.venv/bin/python scripts/run_backtest.py --inst BTC-USDT-SWAP        # backtest ค่าใน config.yaml
+.venv/bin/python scripts/tune.py --n 500 --top 10                    # random search IS → holdout
+.venv/bin/python scripts/tune.py --space my_space.json --tag _x      # override ช่วงค่าบาง param
+```
+ผลลัพธ์อยู่ใน `results/` (ไม่ commit) · ผลการวิจัยทั้งหมดดู [docs/RESEARCH.md](docs/RESEARCH.md)
 
-**กฎตามที่นิยามไว้ตอนนี้ยังไม่มี edge** (ติดลบแม้ไม่คิดค่าธรรมเนียม) — ต้องปรับนิยาม/เพิ่ม filter
-แล้วตรวจกับ OOS อีกรอบก่อนใช้จริง  ระบบนี้เพื่อทดสอบ/ศึกษา ไม่ใช่คำแนะนำการลงทุน
+## สถานะ
+**กฎ 4 ข้อแบบอัตโนมัติยังไม่มี edge** (BTC 15m: -0.27R IS, -0.20R OOS หลังค่าธรรมเนียม; tuning 1,000 config ไม่ผ่าน holdout)
+แต่ setup ที่คนเลือกในชีท backtest ให้ผลดีกว่าชัดเจน (+0.51R vs -0.33R) — ดูรายละเอียดและขั้นต่อไปใน docs/RESEARCH.md
+ระบบนี้เพื่อทดสอบ/ศึกษา ไม่ใช่คำแนะนำการลงทุน

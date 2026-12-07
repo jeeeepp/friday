@@ -21,6 +21,8 @@ def summarize(trades: pd.DataFrame, equity: pd.Series) -> dict:
         out["win_rate_pct"] = len(wins) / len(trades) * 100
         out["avg_R"] = trades.R.mean()
         out["median_R"] = trades.R.median()
+        if "gross_R" in trades:
+            out["gross_avg_R"] = trades.gross_R.mean()
         gl = -losses.pnl.sum()
         out["profit_factor"] = wins.pnl.sum() / gl if gl > 0 else np.inf
         out["long/short"] = f"{(trades.side == 'long').sum()}/{(trades.side == 'short').sum()}"

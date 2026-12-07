@@ -71,7 +71,13 @@ def bullish_path():
 
 def _scfg(**kw):
     c = dict(CFG["strategy"])
-    c.update(pivot_n=2, min_leg_pct=0.001, **kw)
+    # กำหนดค่าชัดเจน ไม่ผูกกับ config.yaml (ซึ่งอาจถูก tuning เปลี่ยน)
+    c.update(pivot_n=2, min_leg_pct=0.001, entry_level=0.618, sl_level=0.786, tp_base="entry",
+             tp1_ext=1.0, tp2_ext=1.618, tp1_close_frac=0.5, rsi_len=14, div_min_bars=5,
+             div_max_bars=60, choch_window=30, retest_window=48)
+    c.update(kw)
+    for k in ("trend_ema", "min_leg_atr", "rsi_zone", "div_min_rsi_diff", "max_leg_pct"):
+        c.pop(k, None)
     return c
 
 
@@ -121,6 +127,7 @@ def test_no_lookahead_specs_unchanged_by_future_bars():
 
 def test_backtest_takes_winning_trade_on_synthetic():
     cfg = dict(CFG)
+    cfg["timeframe"] = "1h"
     cfg["strategy"] = _scfg()
     trades, eq = run_backtest(_bars_from_closes(bullish_path()), cfg, initial_equity=10_000)
     assert len(trades) >= 1
@@ -128,3 +135,16 @@ def test_backtest_takes_winning_trade_on_synthetic():
     assert t.side == "long" and t.exit_reason == "TP2"
     assert t.R > 3
     assert eq.iloc[-1] > 10_000
+
+
+def test_sheet_rules_single_tp_from_b():
+    """กฎตามชีท: TP เดียวที่ B + 1.0·leg ไม่มีปิดครึ่ง/เลื่อน BE"""
+    cfg = dict(CFG)
+    cfg["timeframe"] = "1h"
+    cfg["strategy"] = _scfg(sl_level=1.1, tp_base="b", tp2_ext=1.0, tp1_close_frac=0.0)
+    trades, _ = run_backtest(_bars_from_closes(bullish_path()), cfg, initial_equity=10_000)
+    t = trades.iloc[0]
+    leg = t.b - t.a
+    assert t.tp2 == pytest.approx(t.b + leg)
+    assert t.sl == pytest.approx(t.b - 1.1 * leg)
+    assert t.exit_reason == "TP2" and t.R > 2.5
