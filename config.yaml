@@ -1,0 +1,41 @@
+symbol: BTC/USDT:USDT        # OKX BTC-USDT-SWAP
+timeframe: 1h
+
+strategy:
+  rsi_len: 14
+  pivot_n: 3                 # fractal swing: ซ้าย/ขวา N แท่ง
+  div_min_bars: 5            # ระยะห่าง L1-L2 ขั้นต่ำ
+  div_max_bars: 60           # ระยะห่าง L1-L2 สูงสุด
+  choch_window: 30           # ต้องเกิด CHoCH ภายใน N แท่งหลัง divergence ยืนยัน
+  retest_window: 48          # ต้อง retest ภายใน N แท่งหลัง CHoCH
+  entry_level: 0.618
+  sl_level: 0.786            # 0.786 หรือ 1.0
+  tp1_ext: 1.0
+  tp2_ext: 1.618
+  tp1_close_frac: 0.5        # ปิดที่ TP1 เท่านี้ แล้วเลื่อน SL เป็น breakeven
+  min_leg_pct: 0.005         # leg A-B ต้องยาวอย่างน้อย 0.5% ของราคา (กัน fee กินกำไร)
+
+risk:
+  risk_pct: 0.01             # เสี่ยง 1% ของ equity ต่อไม้
+  max_leverage: 3
+  daily_loss_pct: 0.03       # ขาดทุนเกิน 3% ในวัน → หยุดเปิดไม้ใหม่จนถึงวันถัดไป
+  contract_size: 0.01        # BTC ต่อ 1 สัญญา (ctVal)
+  lot_step: 0.01             # จำนวนสัญญาขั้นต่ำ/ขั้นบันได
+
+costs:
+  maker: 0.0002
+  taker: 0.0005
+  slippage_pct: 0.0002       # ใช้กับ SL (market)
+  funding_8h: 0.0001         # คิดเป็นต้นทุนทั้ง long/short (conservative)
+
+backtest:
+  start: "2020-01-01"
+  oos_start: "2025-01-01"
+  initial_equity: 10000
+
+live:
+  poll_seconds: 15
+  margin_mode: isolated
+  warmup_bars: 300           # OKX ให้สูงสุด 300 แท่งต่อคำขอ
+  state_file: state/live_state.json
+  journal_db: state/journal.db
